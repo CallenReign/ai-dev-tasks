@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Civilization VI - Building Progression Web</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            color: #fff;
+            overflow: hidden;
+        }
+
+        .header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px 20px;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+        }
+
+        .header h1 {
+            margin: 0;
+            font-size: 24px;
+            color: #d4af37;
+            text-align: center;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        .controls {
+            position: fixed;
+            top: 60px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            z-index: 1000;
+            max-width: 250px;
+            backdrop-filter: blur(10px);
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 12px;
+            color: #ccc;
+        }
+
+        .control-group select, .control-group input {
+            width: 100%;
+            padding: 5px;
+            border: none;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            font-size: 12px;
+        }
+
+        .legend {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 15px;
+            border-radius: 8px;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 12px;
+        }
+
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+            margin-right: 8px;
+        }
+
+        .info-panel {
+            position: fixed;
+            top: 60px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            z-index: 1000;
+            max-width: 300px;
+            backdrop-filter: blur(10px);
+            display: none;
+        }
+
+        .info-panel h3 {
+            margin: 0 0 10px 0;
+            color: #d4af37;
+        }
+
+        .info-panel p {
+            margin: 5px 0;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+
+        .svg-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .node {
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .node:hover {
+            stroke-width: 3px;
+            filter: brightness(1.3);
+        }
+
+        .node.highlighted {
+            stroke: #d4af37;
+            stroke-width: 4px;
+            filter: brightness(1.5);
+        }
+
+        .link {
+            stroke: #555;
+            stroke-width: 1.5;
+            fill: none;
+            opacity: 0.6;
+            transition: all 0.2s ease;
+        }
+
+        .link.highlighted {
+            stroke: #d4af37;
+            stroke-width: 3px;
+            opacity: 1;
+        }
+
+        .node-label {
+            font-size: 10px;
+            fill: #fff;
+            text-anchor: middle;
+            pointer-events: none;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+        }
+
+        .era-label {
+            font-size: 16px;
+            fill: #d4af37;
+            font-weight: bold;
+            text-anchor: middle;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Civilization VI - Building Progression Web</h1>
+    </div>
+
+    <div class="controls">
+        <div class="control-group">
+            <label>Filter by Era:</label>
+            <select id="eraFilter">
+                <option value="all">All Eras</option>
+                <option value="Ancient">Ancient Era</option>
+                <option value="Classical">Classical Era</option>
+                <option value="Medieval">Medieval Era</option>
+                <option value="Renaissance">Renaissance Era</option>
+                <option value="Industrial">Industrial Era</option>
+                <option value="Modern">Modern Era</option>
+                <option value="Atomic">Atomic Era</option>
+                <option value="Information">Information Era</option>
+            </select>
+        </div>
+        
+        <div class="control-group">
+            <label>Filter by District:</label>
+            <select id="districtFilter">
+                <option value="all">All Districts</option>
+                <option value="City Center">City Center</option>
+                <option value="Campus">Campus</option>
+                <option value="Holy Site">Holy Site</option>
+                <option value="Theater Square">Theater Square</option>
+                <option value="Commercial Hub">Commercial Hub</option>
+                <option value="Harbor">Harbor</option>
+                <option value="Encampment">Encampment</option>
+                <option value="Industrial Zone">Industrial Zone</option>
+                <option value="Entertainment Complex">Entertainment Complex</option>
+                <option value="Aerodrome">Aerodrome</option>
+                <option value="Spaceport">Spaceport</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>Search Buildings:</label>
+            <input type="text" id="searchInput" placeholder="Type building name...">
+        </div>
+
+        <div class="control-group">
+            <label>Show Prerequisites Only:</label>
+            <input type="checkbox" id="prerequisitesOnly">
+        </div>
+    </div>
+
+    <div class="legend">
+        <div class="legend-item">
+            <div class="legend-color" style="background: #ff6b6b;"></div>
+            <span>Ancient Era</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #4ecdc4;"></div>
+            <span>Classical Era</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #45b7d1;"></div>
+            <span>Medieval Era</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #96ceb4;"></div>
+            <span>Renaissance Era</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #feca57;"></div>
+            <span>Industrial Era</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #ff9ff3;"></div>
+            <span>Modern Era</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #54a0ff;"></div>
+            <span>Atomic Era</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color" style="background: #5f27cd;"></div>
+            <span>Information Era</span>
+        </div>
+    </div>
+
+    <div class="info-panel" id="infoPanel">
+        <h3 id="infoTitle">Building Info</h3>
+        <p id="infoEra"></p>
+        <p id="infoDistrict"></p>
+        <p id="infoPrereq"></p>
+        <p id="infoCost"></p>
+        <p id="infoEffect"></p>
+    </div>
+
+    <div class="svg-container">
+        <svg id="buildingWeb"></svg>
+    </div>
+
+    <script>
+        // Building data for Civilization VI
+        const buildingData = {
+            nodes: [
+                // Ancient Era Buildings
+                { id: "Monument", name: "Monument", era: "Ancient", district: "City Center", cost: 60, prerequisite: "None", effect: "+2 Culture, +1 Loyalty", unlocks: "Writing" },
+                { id: "Palace", name: "Palace", era: "Ancient", district: "City Center", cost: 1, prerequisite: "Capital", effect: "+2 Production, +1 Culture, +2 Science, +5 Gold", unlocks: "" },
+                { id: "Granary", name: "Granary", era: "Ancient", district: "City Center", cost: 65, prerequisite: "Pottery", effect: "+1 Food, +2 Housing", unlocks: "" },
+                { id: "Ancient Walls", name: "Ancient Walls", era: "Ancient", district: "City Center", cost: 80, prerequisite: "Masonry", effect: "+100 Outer Defense, +3 Combat Strength", unlocks: "Medieval Walls" },
+                { id: "Water Mill", name: "Water Mill", era: "Ancient", district: "City Center", cost: 80, prerequisite: "Wheel", effect: "+1 Food, +1 Production", unlocks: "" },
+                
+                // Campus Buildings
+                { id: "Library", name: "Library", era: "Ancient", district: "Campus", cost: 80, prerequisite: "Writing", effect: "+2 Science, +1 Scientist Points", unlocks: "University" },
+                { id: "University", name: "University", era: "Medieval", district: "Campus", cost: 225, prerequisite: "Education", effect: "+4 Science, +1 Scientist Points", unlocks: "Research Lab" },
+                { id: "Research Lab", name: "Research Lab", era: "Modern", district: "Campus", cost: 525, prerequisite: "Chemistry", effect: "+5 Science, +1 Scientist Points", unlocks: "" },
+                
+                // Holy Site Buildings
+                { id: "Shrine", name: "Shrine", era: "Ancient", district: "Holy Site", cost: 65, prerequisite: "Astrology", effect: "+2 Faith, +1 Prophet Points", unlocks: "Temple" },
+                { id: "Temple", name: "Temple", era: "Classical", district: "Holy Site", cost: 105, prerequisite: "Theology", effect: "+4 Faith, +1 Prophet Points", unlocks: "Religious Buildings" },
+                
+                // Theater Square Buildings
+                { id: "Amphitheater", name: "Amphitheater", era: "Classical", district: "Theater Square", cost: 135, prerequisite: "Drama and Poetry", effect: "+2 Culture, +1 Writer Points", unlocks: "Museums" },
+                { id: "Art Museum", name: "Art Museum", era: "Renaissance", district: "Theater Square", cost: 265, prerequisite: "Humanism", effect: "+2 Culture, 3 Art Slots", unlocks: "Broadcast Center" },
+                { id: "Archaeological Museum", name: "Archaeological Museum", era: "Renaissance", district: "Theater Square", cost: 265, prerequisite: "Humanism", effect: "+2 Culture, 3 Artifact Slots", unlocks: "Broadcast Center" },
+                { id: "Broadcast Center", name: "Broadcast Center", era: "Modern", district: "Theater Square", cost: 525, prerequisite: "Radio", effect: "+4 Culture, 1 Music Slot", unlocks: "" },
+                
+                // Commercial Hub Buildings
+                { id: "Market", name: "Market", era: "Classical", district: "Commercial Hub", cost: 105, prerequisite: "Currency", effect: "+3 Gold, +1 Merchant Points", unlocks: "Bank" },
+                { id: "Bank", name: "Bank", era: "Renaissance", district: "Commercial Hub", cost: 265, prerequisite: "Banking", effect: "+5 Gold, +1 Merchant Points", unlocks: "Stock Exchange" },
+                { id: "Stock Exchange", name: "Stock Exchange", era: "Industrial", district: "Commercial Hub", cost: 355, prerequisite: "Economics", effect: "+7 Gold, +1 Merchant Points", unlocks: "" },
+                
+                // Harbor Buildings
+                { id: "Lighthouse", name: "Lighthouse", era: "Classical", district: "Harbor", cost: 105, prerequisite: "Celestial Navigation", effect: "+1 Food, +1 Gold, +1 Admiral Points", unlocks: "Shipyard" },
+                { id: "Shipyard", name: "Shipyard", era: "Renaissance", district: "Harbor", cost: 265, prerequisite: "Mass Production", effect: "+1 Admiral Points", unlocks: "Seaport" },
+                { id: "Seaport", name: "Seaport", era: "Modern", district: "Harbor", cost: 525, prerequisite: "Electricity", effect: "+2 Food, +2 Gold, +1 Admiral Points", unlocks: "" },
+                
+                // Encampment Buildings
+                { id: "Barracks", name: "Barracks", era: "Ancient", district: "Encampment", cost: 80, prerequisite: "Bronze Working", effect: "+1 Production, +1 General Points", unlocks: "Armory" },
+                { id: "Stable", name: "Stable", era: "Classical", district: "Encampment", cost: 105, prerequisite: "Horseback Riding", effect: "+1 Production, +1 General Points", unlocks: "Armory" },
+                { id: "Armory", name: "Armory", era: "Medieval", district: "Encampment", cost: 175, prerequisite: "Military Engineering", effect: "+2 Production, +1 General Points", unlocks: "Military Academy" },
+                { id: "Military Academy", name: "Military Academy", era: "Industrial", district: "Encampment", cost: 355, prerequisite: "Military Science", effect: "+3 Production, +1 General Points", unlocks: "" },
+                
+                // Industrial Zone Buildings
+                { id: "Workshop", name: "Workshop", era: "Medieval", district: "Industrial Zone", cost: 175, prerequisite: "Apprenticeship", effect: "+2 Production, +1 Engineer Points", unlocks: "Factory" },
+                { id: "Factory", name: "Factory", era: "Industrial", district: "Industrial Zone", cost: 355, prerequisite: "Industrialization", effect: "+3 Production, +1 Engineer Points", unlocks: "Power Plant" },
+                { id: "Power Plant", name: "Power Plant", era: "Modern", district: "Industrial Zone", cost: 525, prerequisite: "Electricity", effect: "+4 Production, +1 Engineer Points", unlocks: "" },
+                
+                // Entertainment Complex Buildings
+                { id: "Arena", name: "Arena", era: "Classical", district: "Entertainment Complex", cost: 135, prerequisite: "Games and Recreation", effect: "+1 Amenity", unlocks: "Zoo" },
+                { id: "Zoo", name: "Zoo", era: "Industrial", district: "Entertainment Complex", cost: 405, prerequisite: "Natural History", effect: "+1 Amenity", unlocks: "Stadium" },
+                { id: "Stadium", name: "Stadium", era: "Atomic", district: "Entertainment Complex", cost: 600, prerequisite: "Professional Sports", effect: "+2 Amenities", unlocks: "" },
+                
+                // Aerodrome Buildings
+                { id: "Hangar", name: "Hangar", era: "Modern", district: "Aerodrome", cost: 465, prerequisite: "Flight", effect: "+2 Production", unlocks: "Airport" },
+                { id: "Airport", name: "Airport", era: "Atomic", district: "Aerodrome", cost: 600, prerequisite: "Advanced Flight", effect: "+3 Production", unlocks: "" },
+                
+                // Spaceport Buildings
+                { id: "Small Rocket", name: "Small Rocket", era: "Atomic", district: "Spaceport", cost: 1, prerequisite: "Rocketry", effect: "Earth Satellite Project", unlocks: "" },
+                { id: "Medium Rocket", name: "Medium Rocket", era: "Atomic", district: "Spaceport", cost: 1, prerequisite: "Satellites", effect: "Moon Landing Project", unlocks: "" },
+                { id: "Large Rocket", name: "Large Rocket", era: "Atomic", district: "Spaceport", cost: 1, prerequisite: "Nuclear Fusion", effect: "Mars Projects", unlocks: "" },
+                
+                // City Center Buildings
+                { id: "Sewer", name: "Sewer", era: "Industrial", district: "City Center", cost: 405, prerequisite: "Sanitation", effect: "+2 Housing", unlocks: "" },
+                { id: "Medieval Walls", name: "Medieval Walls", era: "Medieval", district: "City Center", cost: 225, prerequisite: "Castles", effect: "+200 Outer Defense, +6 Combat Strength", unlocks: "Renaissance Walls" },
+                { id: "Renaissance Walls", name: "Renaissance Walls", era: "Renaissance", district: "City Center", cost: 305, prerequisite: "Siege Tactics", effect: "+300 Outer Defense, +9 Combat Strength", unlocks: "" }
+            ],
+            links: [
+                // Building prerequisite chains
+                { source: "Library", target: "University" },
+                { source: "University", target: "Research Lab" },
+                { source: "Shrine", target: "Temple" },
+                { source: "Temple", target: "Religious Buildings" },
+                { source: "Amphitheater", target: "Art Museum" },
+                { source: "Amphitheater", target: "Archaeological Museum" },
+                { source: "Art Museum", target: "Broadcast Center" },
+                { source: "Archaeological Museum", target: "Broadcast Center" },
+                { source: "Market", target: "Bank" },
+                { source: "Bank", target: "Stock Exchange" },
+                { source: "Lighthouse", target: "Shipyard" },
+                { source: "Shipyard", target: "Seaport" },
+                { source: "Barracks", target: "Armory" },
+                { source: "Stable", target: "Armory" },
+                { source: "Armory", target: "Military Academy" },
+                { source: "Workshop", target: "Factory" },
+                { source: "Factory", target: "Power Plant" },
+                { source: "Arena", target: "Zoo" },
+                { source: "Zoo", target: "Stadium" },
+                { source: "Hangar", target: "Airport" },
+                { source: "Ancient Walls", target: "Medieval Walls" },
+                { source: "Medieval Walls", target: "Renaissance Walls" }
+            ]
+        };
+
+        // Era colors
+        const eraColors = {
+            "Ancient": "#ff6b6b",
+            "Classical": "#4ecdc4", 
+            "Medieval": "#45b7d1",
+            "Renaissance": "#96ceb4",
+            "Industrial": "#feca57",
+            "Modern": "#ff9ff3",
+            "Atomic": "#54a0ff",
+            "Information": "#5f27cd"
+        };
+
+        // Set up the SVG
+        const svg = d3.select("#buildingWeb");
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        
+        svg.attr("width", width).attr("height", height);
+
+        // Create groups for different elements
+        const linkGroup = svg.append("g").attr("class", "links");
+        const nodeGroup = svg.append("g").attr("class", "nodes");
+        const labelGroup = svg.append("g").attr("class", "labels");
+
+        // Set up force simulation
+        const simulation = d3.forceSimulation(buildingData.nodes)
+            .force("link", d3.forceLink(buildingData.links).id(d => d.id).distance(100))
+            .force("charge", d3.forceManyBody().strength(-300))
+            .force("center", d3.forceCenter(width / 2, height / 2))
+            .force("collision", d3.forceCollide().radius(30));
+
+        // Create links
+        const links = linkGroup.selectAll(".link")
+            .data(buildingData.links)
+            .enter().append("line")
+            .attr("class", "link");
+
+        // Create nodes
+        const nodes = nodeGroup.selectAll(".node")
+            .data(buildingData.nodes)
+            .enter().append("circle")
+            .attr("class", "node")
+            .attr("r", d => Math.sqrt(d.cost) / 3 + 8)
+            .attr("fill", d => eraColors[d.era])
+            .attr("stroke", "#fff")
+            .attr("stroke-width", 2)
+            .call(d3.drag()
+                .on("start", dragstarted)
+                .on("drag", dragged)
+                .on("end", dragended))
+            .on("mouseover", handleMouseOver)
+            .on("mouseout", handleMouseOut)
+            .on("click", handleClick);
+
+        // Create labels
+        const labels = labelGroup.selectAll(".node-label")
+            .data(buildingData.nodes)
+            .enter().append("text")
+            .attr("class", "node-label")
+            .text(d => d.name);
+
+        // Update simulation
+        simulation.on("tick", () => {
+            links
+                .attr("x1", d => d.source.x)
+                .attr("y1", d => d.source.y)
+                .attr("x2", d => d.target.x)
+                .attr("y2", d => d.target.y);
+
+            nodes
+                .attr("cx", d => d.x)
+                .attr("cy", d => d.y);
+
+            labels
+                .attr("x", d => d.x)
+                .attr("y", d => d.y + 4);
+        });
+
+        // Drag functions
+        function dragstarted(event, d) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+
+        function dragended(event, d) {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+
+        // Mouse event handlers
+        function handleMouseOver(event, d) {
+            // Highlight connected nodes and links
+            const connectedNodes = new Set();
+            connectedNodes.add(d.id);
+            
+            buildingData.links.forEach(link => {
+                if (link.source.id === d.id || link.target.id === d.id) {
+                    connectedNodes.add(link.source.id);
+                    connectedNodes.add(link.target.id);
+                }
+            });
+
+            nodes.classed("highlighted", node => connectedNodes.has(node.id));
+            links.classed("highlighted", link => 
+                link.source.id === d.id || link.target.id === d.id);
+        }
+
+        function handleMouseOut(event, d) {
+            nodes.classed("highlighted", false);
+            links.classed("highlighted", false);
+        }
+
+        function handleClick(event, d) {
+            showInfoPanel(d);
+        }
+
+        function showInfoPanel(building) {
+            const panel = document.getElementById("infoPanel");
+            document.getElementById("infoTitle").textContent = building.name;
+            document.getElementById("infoEra").textContent = `Era: ${building.era}`;
+            document.getElementById("infoDistrict").textContent = `District: ${building.district}`;
+            document.getElementById("infoPrereq").textContent = `Prerequisite: ${building.prerequisite}`;
+            document.getElementById("infoCost").textContent = `Cost: ${building.cost} Production`;
+            document.getElementById("infoEffect").textContent = `Effect: ${building.effect}`;
+            panel.style.display = "block";
+        }
+
+        // Filter functionality
+        document.getElementById("eraFilter").addEventListener("change", filterBuildings);
+        document.getElementById("districtFilter").addEventListener("change", filterBuildings);
+        document.getElementById("searchInput").addEventListener("input", filterBuildings);
+        document.getElementById("prerequisitesOnly").addEventListener("change", filterBuildings);
+
+        function filterBuildings() {
+            const eraFilter = document.getElementById("eraFilter").value;
+            const districtFilter = document.getElementById("districtFilter").value;
+            const searchTerm = document.getElementById("searchInput").value.toLowerCase();
+            const prerequisitesOnly = document.getElementById("prerequisitesOnly").checked;
+
+            nodes.style("opacity", d => {
+                const eraMatch = eraFilter === "all" || d.era === eraFilter;
+                const districtMatch = districtFilter === "all" || d.district === districtFilter;
+                const searchMatch = searchTerm === "" || d.name.toLowerCase().includes(searchTerm);
+                
+                return eraMatch && districtMatch && searchMatch ? 1 : 0.1;
+            });
+
+            links.style("opacity", d => {
+                const sourceVisible = nodes.filter(node => node.id === d.source.id).style("opacity") == 1;
+                const targetVisible = nodes.filter(node => node.id === d.target.id).style("opacity") == 1;
+                
+                return sourceVisible && targetVisible ? 0.6 : 0.1;
+            });
+
+            labels.style("opacity", d => {
+                return nodes.filter(node => node.id === d.id).style("opacity") == 1 ? 1 : 0;
+            });
+        }
+
+        // Handle window resize
+        window.addEventListener("resize", () => {
+            const newWidth = window.innerWidth;
+            const newHeight = window.innerHeight;
+            
+            svg.attr("width", newWidth).attr("height", newHeight);
+            simulation.force("center", d3.forceCenter(newWidth / 2, newHeight / 2));
+            simulation.alpha(0.3).restart();
+        });
+
+        // Close info panel when clicking outside
+        document.addEventListener("click", (event) => {
+            if (!event.target.closest(".info-panel") && !event.target.closest(".node")) {
+                document.getElementById("infoPanel").style.display = "none";
+            }
+        });
+    </script>
+</body>
+</html>
